@@ -1,32 +1,52 @@
-const std = @import("std");
 const gtk = @import("gtk");
 const inputpkg = @import("../inputpkg.zig");
+const std = @import("std");
+const CommandRow = @import("components/CommandRow.zig");
+const CommandMarkdown = @import("components/CommandMarkdown.zig");
 
 pub const Model = struct {
-    const Self = @This();
     storage: *inputpkg.commands.Storage,
 
-    fn count(self: *const Self) usize {
+    fn count(self: *const Model) usize {
         return self.storage.commands.count();
     }
 };
 
+/// Creates the main, default view of the application.
+/// Displays both the commands list component and the
+/// markdown details of the current focused row in the list.
+///
+/// The returned widget consists of 2 GTK panes.
 pub fn create(
-    alloc: std.mem.Allocator,
+    backing_alloc: std.mem.Allocator,
     model: *Model,
 ) !*gtk.Widget {
+
+    const panes = gtk.Paned.new(.horizontal);
+    panes.as(gtk.Widget).setVexpand(1);
+
     const list = gtk.ListBox.new();
+    var arena = std.heap.ArenaAllocator.init(backing_alloc);
+    defer arena.deinit();
 
     for (0..model.count()) |idx| {
-        const name = try alloc.dupeSentinel(u8, model.*.storage.commands.values()[idx].metadata.name, 0);
-        defer alloc.free(name);
+        // create row to append to list
+        const command = model.*.storage.commands.values()[idx].metadata;
+        const name = try arena.allocator().dupeSentinel(u8, command.name, 0);
+        const description = try arena.allocator().dupeSentinel(u8, command.description, 0);
 
-        const label = gtk.Label.new(name);
-        label.setXalign(0);
-        list.append(label.as(gtk.Widget));
+        const row_widget = try CommandRow.create(name.ptr, description.ptr);
+        list.append(row_widget);
     }
 
     const scroll = gtk.ScrolledWindow.new();
     scroll.setChild(list.as(gtk.Widget));
-    return scroll.as(gtk.Widget);
+
+    // create markdown widget
+    const markdown_widget = try CommandMarkdown.create();
+
+    panes.setStartChild(scroll.as(gtk.Widget));
+    panes.setEndChild(markdown_widget);
+
+    return panes.as(gtk.Widget);
 }

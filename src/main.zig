@@ -11,15 +11,19 @@ const GTKActionHandler = @import("gtkui/uipkg.zig").GTKActionHandler;
 //ui specific
 const uipkg = @import("gtkui/uipkg.zig");
 
-
 pub const std_options: std.Options = .{
     .logFn = @import("Logger.zig").logFn,
     .log_level = .debug,
 };
 
 const MachtooGTKCtx = struct {
-    app: *App,
-    commands_vm: uipkg.CommandsView.Model,
+    app: ?*App = null,
+    alloc: std.mem.Allocator,
+    io: std.Io,
+    environ_map: *std.process.Environ.Map,
+
+    window: ?*gtk.ApplicationWindow = null,
+    commands_vm: ?uipkg.CommandsView.Model = null,
     // Initialized in activate before registration in app; lives throughout GTK's run loop.
     action_handler: GTKActionHandler = undefined,
 };
@@ -29,18 +33,24 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const environ_map = init.environ_map;
 
-    const app_ptr = try App.create(alloc, io, environ_map);
-    defer app_ptr.destroy();
-
     const gtk_app = gtk.Application.new("com.deeyoh.machtoo", .{});
     defer gtk_app.unref();
 
     var context: MachtooGTKCtx = .{
-        .app = app_ptr,
-        .commands_vm = .{
-            .storage = &app_ptr.state.commands,
-        },
+        .alloc = alloc,
+        .io = io,
+        .environ_map = environ_map
     };
+
+    defer { if (context.app) |app| app.destroy(); }
+
+    _ = gio.Application.signals.startup.connect(
+        gtk_app,
+        *MachtooGTKCtx,
+        startup,
+        &context,
+        .{},
+    );
 
     _ = gio.Application.signals.activate.connect(
         gtk_app,
@@ -53,17 +63,56 @@ pub fn main(init: std.process.Init) !void {
     _ = gtk_app.as(gio.Application).run(0, null);
 }
 
+/// Initializes the core app logic only on a primary instance. On non-primary
+/// instances, this callback does not run.
+fn startup(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
+    const app_ptr = App.create(context.alloc, context.io, context.environ_map) catch |err| {
+        Logger.logAt(
+            .err,
+            .app,
+            @src(),
+            "failed to create app: {}",
+            .{ err },
+        );
+        app.as(gio.Application).quit();
+        return;
+    };
+
+    context.app = app_ptr;
+    context.commands_vm = .{
+        .storage = &app_ptr.state.commands,
+    };
+}
+
 fn activate(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
+    if (context.window) |window| {
+        window.as(gtk.Window).present();
+        Logger.logAt(
+            .info,
+            .app,
+            @src(),
+            "existing window found",
+            .{}
+        );
+        return;
+    }
+
     const gtk_window_ptr = gtk.ApplicationWindow.new(app);
+    context.*.window = gtk_window_ptr;
     const window = gtk_window_ptr.as(gtk.Window);
 
     const keys = gtk.EventControllerKey.new();
+
+    const app_ctx = context.app orelse {
+        Logger.logAt(.err, .app, @src(), "missing app data in GTK primary application", .{});
+        return;
+    };
 
     _ = gtk.EventControllerKey.signals.key_pressed.connect(
         keys,
         *App,
         onKeyPressed,
-        context.app,
+        app_ctx,
         .{},
     );
 
@@ -73,9 +122,11 @@ fn activate(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
     window.setTitle("Machtoo");
     window.setDefaultSize(800, 600);
 
+    const commands_vm_ptr = if (context.commands_vm) |*vm| vm else return;
+
     const commands_view_widget = uipkg.CommandsView.create(
-        context.app.allocator,
-        &context.commands_vm,
+        app_ctx.allocator,
+        commands_vm_ptr,
     ) catch |err| {
         Logger.logAt(
             .err,
@@ -87,19 +138,18 @@ fn activate(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
         return;
     };
 
-    const content = gtk.Box.new(.vertical, 8);
-    const search = gtk.SearchEntry.new();
-    content.append(search.as(gtk.Widget));
+    const main_view_content = gtk.Box.new(.vertical, 8);
+    const search_bar = gtk.SearchEntry.new();
 
-    commands_view_widget.setVexpand(1);
-    content.append(commands_view_widget);
+    main_view_content.append(search_bar.as(gtk.Widget));
+    main_view_content.append(commands_view_widget);
 
     context.action_handler = GTKActionHandler.init(window);
-    context.action_handler.register(context.app);
+    context.action_handler.register(app_ctx);
 
-    window.setChild(content.as(gtk.Widget));
+    window.setChild(main_view_content.as(gtk.Widget));
     window.present();
-    _ = search.as(gtk.Widget).grabFocus();
+    _ = search_bar.as(gtk.Widget).grabFocus();
 }
 
 fn onKeyPressed(
