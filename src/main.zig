@@ -87,19 +87,23 @@ fn activate(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
         return;
     };
 
-    const content = gtk.Box.new(.vertical, 8);
-    const search = gtk.SearchEntry.new();
-    content.append(search.as(gtk.Widget));
+    const main_view_content = gtk.Box.new(.vertical, 8);
+    const search_bar = gtk.SearchEntry.new();
 
-    commands_view_widget.setVexpand(1);
-    content.append(commands_view_widget);
+    main_view_content.append(search_bar.as(gtk.Widget));
+    main_view_content.append(commands_view_widget);
+
+    // const panes = gtk.Paned.new(.horizontal);
+    // panes.as(gtk.Widget).setVexpand(1);
+    // panes.setStartChild(commands_view_widget);
+    // main_view_content.append(panes.as(gtk.Widget));
 
     context.action_handler = GTKActionHandler.init(window);
     context.action_handler.register(context.app);
 
-    window.setChild(content.as(gtk.Widget));
+    window.setChild(main_view_content.as(gtk.Widget));
     window.present();
-    _ = search.as(gtk.Widget).grabFocus();
+    _ = search_bar.as(gtk.Widget).grabFocus();
 }
 
 fn onKeyPressed(
