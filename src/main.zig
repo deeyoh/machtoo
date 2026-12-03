@@ -19,6 +19,7 @@ pub const std_options: std.Options = .{
 
 const MachtooGTKCtx = struct {
     app: *App,
+    window: ?*gtk.ApplicationWindow = null,
     commands_vm: uipkg.CommandsView.Model,
     // Initialized in activate before registration in app; lives throughout GTK's run loop.
     action_handler: GTKActionHandler = undefined,
@@ -54,7 +55,13 @@ pub fn main(init: std.process.Init) !void {
 }
 
 fn activate(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
+    if (context.window) |window| {
+        window.as(gtk.Window).present();
+        return;
+    }
+
     const gtk_window_ptr = gtk.ApplicationWindow.new(app);
+    context.*.window = gtk_window_ptr;
     const window = gtk_window_ptr.as(gtk.Window);
 
     const keys = gtk.EventControllerKey.new();

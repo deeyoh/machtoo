@@ -7,6 +7,7 @@ value: Value,
 pub const Value = union(enum) {
     hide_panel: void,
     show_panel: void,
+    // toggle_panel: void,
     show_create_command_form: void
 };
 

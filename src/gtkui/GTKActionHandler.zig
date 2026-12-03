@@ -25,8 +25,8 @@ pub fn register(self: *const GTKActionHandler, app_ptr: *App) void {
 
 fn hideMainWindow(ptr: *const anyopaque) callconv(.c) void {
     const self: *const GTKActionHandler = @ptrCast(@alignCast(ptr));
-    // self.base_window.as(gtk.Widget).setVisible(0);
-    self.base_window.destroy();
+    self.base_window.as(gtk.Widget).setVisible(0);
+    // self.base_window.destroy();
 }
 
 //@TODO: THIS DOES NOT WORK. On X11 and Wayland, we do not use
