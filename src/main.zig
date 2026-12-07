@@ -7,6 +7,7 @@ const gtk = @import("gtk");
 const gio = @import("gio");
 const gdk = @import("gdk");
 const GTKActionHandler = @import("gtkui/uipkg.zig").GTKActionHandler;
+const file_load = @import("inputpkg.zig").file_load;
 
 //ui specific
 const uipkg = @import("gtkui/uipkg.zig");
@@ -82,6 +83,58 @@ fn startup(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
     context.commands_vm = .{
         .storage = &app_ptr.state.commands,
     };
+
+    // add css provider
+    // Read from "$XDG_CONFIG_HOME/machtoo/styles.css
+    // If $XDG_CONFIG_HOME is not set, fallback to $HOME
+    //
+    // needs to create default if does not exist
+    const styles_path = file_load.configFilePath(
+        context.alloc, 
+        context.environ_map,
+        "styles.css",
+    ) catch |err| {
+        Logger.logAt(
+            .err,
+            .app,
+            @src(),
+            "failed to load config home path: {}",
+            .{err},
+        );
+        return;
+    };
+    defer context.alloc.free(styles_path);
+
+    //open file to check if it exists, if not create
+    _ = std.Io.Dir.cwd().openFile(
+        context.io,
+        styles_path,
+        .{}
+    ) catch |err| switch (err) {
+        error.FileNotFound => blk: {
+            Logger.logAt(
+                .info,
+                .app,
+                @src(),
+                "styles not found; creating default: {s}",
+                .{styles_path},
+            );
+            const cwd = std.Io.Dir.cwd();
+
+            if
+        },
+        else => {
+            Logger.logAt(
+                .err,
+                .app,
+                @src(),
+                "failed to load styles: {]",
+                .{err},
+            );
+            return;
+        },
+    };
+    gtk.CssProvider.new().loadFromPath(styles_path.ptr);
 }
 
 fn activate(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
@@ -124,7 +177,7 @@ fn activate(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
 
     const commands_vm_ptr = if (context.commands_vm) |*vm| vm else return;
 
-    const commands_view_widget = uipkg.CommandsView.create(
+    const commands_view = uipkg.CommandsView.create(
         app_ctx.allocator,
         commands_vm_ptr,
     ) catch |err| {
@@ -138,13 +191,17 @@ fn activate(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
         return;
     };
 
+
     const main_view_content = gtk.Box.new(.vertical, 8);
     const search_bar = gtk.SearchEntry.new();
 
     main_view_content.append(search_bar.as(gtk.Widget));
-    main_view_content.append(commands_view_widget);
+    main_view_content.append(commands_view.widget());
 
-    context.action_handler = GTKActionHandler.init(window);
+    context.action_handler = GTKActionHandler.init(
+        window,
+        commands_view,
+    );
     context.action_handler.register(app_ctx);
 
     window.setChild(main_view_content.as(gtk.Widget));

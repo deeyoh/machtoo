@@ -2,10 +2,24 @@ const std = @import("std");
 const path = std.Io.Dir.path;
 const Logger = @import("../Logger.zig");
 
+/// Returns the path to a specific machtoo configuration file in the default
+/// config home, which is $XDG_CONFIG_HOME if set, else $HOME. Builds a null
+/// terminated string.
+pub fn configFilePath(
+    alloc: std.mem.Allocator,
+    environ_map: *std.process.Environ.Map,
+    filename: []const u8,
+) ![:0]const u8 {
+    const config_parent_dir = try defaultConfigHome(alloc, environ_map);
+    defer alloc.free(config_parent_dir);
+
+    return std.Io.Dir.path.joinZ(alloc, &.{ config_parent_dir, filename });
+}
+
 /// Returns absolute path of app configuration file's parent directory.
 /// Supports both Linux and macOS environments. Prefers `$XDG_CONFIG_HOME`,
 /// but fallsback to `$HOME` otherwise.
-pub fn defaultConfigHome(
+fn defaultConfigHome(
     alloc: std.mem.Allocator,
     environ_map: *std.process.Environ.Map,
 ) ![]const u8 {
