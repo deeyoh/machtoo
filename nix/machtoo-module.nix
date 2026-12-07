@@ -1,10 +1,10 @@
 { self }:
 { config, lib, pkgs, ... }:
 let
-  cfg = config.services.machtoo;
+  cfg = config.programs.machtoo;
   system = pkgs.stdenv.hostPlatform.system;
 in {
-  options.services.machtoo = {
+  options.programs.machtoo = {
     enable = lib.mkEnableOption "Machtoo";
 
     package = lib.mkOption {
