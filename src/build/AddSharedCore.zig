@@ -43,5 +43,85 @@ pub fn init(
             .root_source_file = b.path(entry.file_name)
         });
     }
+
+    const cmark_dep = b.dependency("cmark", .{
+        .target = options.target,
+        .optimize = options.optimize
+    });
+
+    // generates the already substituted cmark_version header for project's
+    // fetched version (CMake translation):
+    //
+    // https://github.com/commonmark/cmark/blob/master/src/CMakeLists.txt
+    const headers = b.addWriteFiles();
+    _ = headers.add("cmark_version.h",
+        \\#ifndef CMARK_VERSION_H
+        \\#define CMARK_VERSION_H
+        \\#define CMARK_VERSION ((0 << 16) | (31 << 8) | 2)
+        \\#define CMARK_VERSION_STRING "0.31.2"
+        \\#endif
+        \\
+    );
+    _ = headers.add("cmark_export.h",
+        \\#ifndef CMARK_EXPORT_H
+        \\#define CMARK_EXPORT_G
+        \\#define CMARK_EXPORT
+        \\#define CMARK_NO_EXPORT
+        \\#endif
+        \\
+    );
+
+    // translate C headers into Zig declarations
+    const translated_cmark = b.addTranslateC(.{
+        .root_source_file = cmark_dep.path("src/cmark.h"),
+        .target = options.target,
+        .optimize = options.optimize,
+    });
+    translated_cmark.addIncludePath(headers.getDirectory());
+
+    const cmark = b.addLibrary(.{
+        .name = "cmark",
+        .linkage = .static,
+        .root_module = b.createModule(.{
+            .target = options.target,
+            .optimize = options.optimize,
+            .link_libc = true,
+        }),
+    });
+
+    cmark.root_module.addIncludePath(cmark_dep.path("src"));
+    cmark.root_module.addIncludePath(headers.getDirectory());
+
+    cmark.root_module.addCSourceFiles(.{
+        .root = cmark_dep.path("src"),
+        .files = &.{
+            "blocks.c",
+            "buffer.c",
+            "cmark.c",
+            "cmark_ctype.c",
+            "commonmark.c",
+            "houdini_href_e.c",
+            "houdini_html_e.c",
+            "houdini_html_u.c",
+            "html.c",
+            "inlines.c",
+            "iterator.c",
+            "latex.c",
+            "man.c",
+            "node.c",
+            "references.c",
+            "render.c",
+            "scanners.c",
+            "utf8.c",
+            "xml.c",
+        },
+        .flags = &.{"-std=c11"},
+    });
+
+
+    //import translated bindings and link
+    const cmark_module = translated_cmark.createModule();
+    cmark_module.linkLibrary(cmark);
+    options.module.addImport("cmark", cmark_module);
 }
 

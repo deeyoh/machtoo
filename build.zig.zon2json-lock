@@ -8,5 +8,10 @@
     "name": "zig_autodoc",
     "url": "git+https://github.com/ianprime0509/zig?ref=zig-gobject-0.17.0#d8e798e9a83e558076ea6a04e1e4000c731b9c5c",
     "hash": "sha256-Sn1hmKZb4XX0Egi89zIHZNMWvFXDYBY6GEE634ifWwk="
+  },
+  "N-V-__8AANlLEwCSn4q139X-KZLMi1tspXRNk64h-UQCKmkk": {
+    "name": "cmark",
+    "url": "git+https://github.com/commonmark/cmark.git#67e04302ad37a169f76fc2460ad54ccf6577f85f",
+    "hash": "sha256-b+LCZ0GT5ym/e6t1PF9+3EctiLhUec3/1vn9G69DOwA="
   }
 }
