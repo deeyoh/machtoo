@@ -5,14 +5,9 @@ const MachtooLib = buildpkg.MachtooLib;
 const AddSharedCore = buildpkg.AddSharedCore;
 const LipoStep = buildpkg.LipoStep;
 const XCFrameworkStep = buildpkg.XCFrameworkStep;
+const StylesGenArtifact = buildpkg.StylesGenArtifact;
 
 pub fn build(b: *std.Build) void {
-    // const run_step = b.step("run", "Run the app");
-    // const run_cmd = b.addRunArtifact(exe);
-    // run_step.dependOn(&run_cmd.step);
-    // run_cmd.step.dependOn(b.getInstallStep());
-    // run_cmd.addPassthruArgs();
-
     // const mod_tests = b.addTest(.{
     //     .root_module = mod,
     // });
@@ -28,8 +23,28 @@ pub fn build(b: *std.Build) void {
     // test_step.dependOn(&run_exe_tests.step);
 
     const config = buildpkg.Config.init(b);
+    const runtime = config.app_runtime;
 
-    switch (config.app_runtime) {
+    // add the run artifact to generate core styles
+    const styles_gen_exe = b.addExecutable(.{
+        .name = "machtoo_styles_generator",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/tools/CoreStylesGenerator.zig"),
+            .target = b.graph.host
+        }),
+    });
+
+    // separate cli command to generate styles (this is primarily used for development /
+    // inspecting the contents of the generated styles). When building + running 
+    // the application, it is configured in the switch block to automatically generate
+    const styles = StylesGenArtifact.create(b, .{
+        .exe = styles_gen_exe,
+    });
+    
+    const styles_run_step = b.step("styles", "Generation application's core styles");
+    styles_run_step.dependOn(styles.step);
+
+    switch (runtime) {
         .gtk => {
             std.debug.print("config app runtime determined: {}\n", .{config.app_runtime});
             const exe = b.addExecutable(.{
@@ -45,9 +60,10 @@ pub fn build(b: *std.Build) void {
             });
 
             AddSharedCore.init(b, .{
-                .module = exe.root_module,
+                .artifact = exe,
                 .target = config.target,
                 .optimize = config.optimize,
+                .styles_step = styles.step,
             });
 
             b.installArtifact(exe);
@@ -76,6 +92,8 @@ pub fn build(b: *std.Build) void {
             exe.root_module.addAnonymousImport("gtk_styles", .{
                 .root_source_file = b.path("src/gtkui/styles.css")
             });
+
+
         },
         .none => {
             //@NOTE: === STATIC LIBRARY ===
@@ -88,6 +106,7 @@ pub fn build(b: *std.Build) void {
                     .os_tag = .macos,
                 }),
                 .optimize = config.optimize,
+                .styles_step = styles.step,
             });
 
             const intel = MachtooLib.initStatic(b, .{
@@ -96,6 +115,7 @@ pub fn build(b: *std.Build) void {
                     .os_tag = .macos,
                 }),
                 .optimize = config.optimize,
+                .styles_step = styles.step,
             });
 
             const universal = LipoStep.create(b, .{

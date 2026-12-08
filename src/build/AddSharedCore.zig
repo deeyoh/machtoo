@@ -8,20 +8,22 @@ const AddSharedCore = @This();
 const std = @import("std");
 
 pub const Options = struct {
-    module: *std.Build.Module,
+    // module: *std.Build.Module,
+    artifact: *std.Build.Step.Compile,
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
+    styles_step: *std.Build.Step,
 };
 
 pub fn init(
     b: *std.Build,
-    options: Options,
+    opts: Options,
 ) void {
     const toml_dep = b.dependency("toml", .{
-        .target = options.target,
-        .optimize = options.optimize,
+        .target = opts.target,
+        .optimize = opts.optimize,
     });
-    options.module.addImport("toml", toml_dep.module("toml"));
+    opts.artifact.root_module.addImport("toml", toml_dep.module("toml"));
 
     const embeddable_defaults = [_]struct {
         import_alias: []const u8,
@@ -38,14 +40,14 @@ pub fn init(
     };
 
     for (embeddable_defaults) |entry| {
-        options.module.addAnonymousImport(entry.import_alias, .{
+        opts.artifact.root_module.addAnonymousImport(entry.import_alias, .{
             .root_source_file = b.path(entry.file_name)
         });
     }
 
     const cmark_dep = b.dependency("cmark", .{
-        .target = options.target,
-        .optimize = options.optimize
+        .target = opts.target,
+        .optimize = opts.optimize
     });
 
     // generates the already substituted cmark_version header for project's
@@ -73,8 +75,8 @@ pub fn init(
     // translate C headers into Zig declarations
     const translated_cmark = b.addTranslateC(.{
         .root_source_file = cmark_dep.path("src/cmark.h"),
-        .target = options.target,
-        .optimize = options.optimize,
+        .target = opts.target,
+        .optimize = opts.optimize,
     });
     translated_cmark.addIncludePath(headers.getDirectory());
 
@@ -82,8 +84,8 @@ pub fn init(
         .name = "cmark",
         .linkage = .static,
         .root_module = b.createModule(.{
-            .target = options.target,
-            .optimize = options.optimize,
+            .target = opts.target,
+            .optimize = opts.optimize,
             .link_libc = true,
         }),
     });
@@ -121,6 +123,6 @@ pub fn init(
     //import translated bindings and link
     const cmark_module = translated_cmark.createModule();
     cmark_module.linkLibrary(cmark);
-    options.module.addImport("cmark", cmark_module);
+    opts.artifact.root_module.addImport("cmark", cmark_module);
 }
 
