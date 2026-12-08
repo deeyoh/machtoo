@@ -84,7 +84,11 @@ fn startup(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
 
     //
     // initStylesProvider
-    initStylesProvider() catch |err| {
+    initStylesProvider(
+        context.alloc,
+        context.environ_map,
+        context.io,
+    ) catch |err| {
         Logger.logAt(
             .debug,
             .app,
@@ -214,48 +218,10 @@ fn onKeyPressed(
 
 /// INITS STYLES
 fn initStylesProvider(
-    // alloc: std.mem.Allocator,
-    // environ_map: *std.process.Environ.Map,
-    // io: std.Io,
+    backing_alloc: std.mem.Allocator,
+    environ_map: *std.process.Environ.Map,
+    io: std.Io,
 ) !void {
-    // NO NEED TO CREATE DEFAULT... the file is embedded, so do not create file.
-    // const styles_path = try file_load.configFilePath(
-    //     alloc,
-    //     environ_map,
-    //     "styles.css",
-    // );
-    // defer alloc.free(styles_path);
-
-    // _ = std.Io.Dir.cwd().openFile(io, styles_path, .{}) catch |err| switch (err) {
-    //     error.FileNotFound => {
-    //         Logger.logAt(
-    //             .debug,
-    //             .app,
-    //             @src(),
-    //             "styles not found; creating default: {s}",
-    //             .{styles_path},
-    //         );
-    //         const cwd = std.Io.Dir.cwd();
-    //
-    //         if (std.Io.Dir.path.dirname(styles_path)) |parent| {
-    //             try cwd.createDirPath(io, parent);
-    //         }
-    //
-    //         const created = try cwd.createFile(io, styles_path, .{
-    //             .read = true,
-    //             .exclusive = true
-    //         });
-    //         errdefer created.close(io);
-    //
-    //         var buffer: [4096]u8 = undefined;
-    //         var writer = created.writerStreaming(io, &buffer);
-    //
-    //         try writer.interface.writeAll(inputpkg.gtk_styles);
-    //         try writer.interface.flush();
-    //     },
-    //     else => return err,
-    // };
-
     const defaults_provider = gtk.CssProvider.new();
     defer defaults_provider.unref();
     
@@ -270,5 +236,31 @@ fn initStylesProvider(
         gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
 
-    //load user optionals
+    var arena = std.heap.ArenaAllocator.init(backing_alloc);
+    defer arena.deinit();
+
+    const styles_path = try file_load.configFilePath(
+        arena.allocator(),
+        environ_map,
+        "styles.css",
+    );
+
+    std.Io.Dir.cwd().access(io, styles_path, .{}) catch |err| switch (err) {
+        error.FileNotFound => return,
+        else => return err,
+    };
+
+    const style_overrides = gio.File.newForPath(styles_path);
+    defer style_overrides.unref();
+
+    const user_provider = gtk.CssProvider.new();
+    defer user_provider.unref();
+
+    user_provider.loadFromFile(style_overrides);
+
+    gtk.StyleContext.addProviderForDisplay(
+        display,
+        user_provider.as(gtk.StyleProvider),
+        gtk.STYLE_PROVIDER_PRIORITY_USER,
+    );
 }
