@@ -19,7 +19,7 @@ pub fn configFilePath(
 /// Returns absolute path of app configuration file's parent directory.
 /// Supports both Linux and macOS environments. Prefers `$XDG_CONFIG_HOME`,
 /// but fallsback to `$HOME` otherwise.
-fn defaultConfigHome(
+pub fn defaultConfigHome(
     alloc: std.mem.Allocator,
     environ_map: *std.process.Environ.Map,
 ) ![]const u8 {

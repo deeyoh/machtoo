@@ -67,14 +67,12 @@ pub fn main(init: std.process.Init) !void {
 /// Initializes the core app logic only on a primary instance. On non-primary
 /// instances, this callback does not run.
 fn startup(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
-    const app_ptr = App.create(context.alloc, context.io, context.environ_map) catch |err| {
-        Logger.logAt(
-            .err,
-            .app,
-            @src(),
-            "failed to create app: {}",
-            .{ err },
-        );
+    const app_ptr = App.create(
+        context.alloc,
+        context.io,
+        context.environ_map
+    ) catch |err| {
+        Logger.logAt(.err, .app, @src(), "failed to create app: {}", .{ err });
         app.as(gio.Application).quit();
         return;
     };
@@ -84,57 +82,18 @@ fn startup(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
         .storage = &app_ptr.state.commands,
     };
 
-    // add css provider
-    // Read from "$XDG_CONFIG_HOME/machtoo/styles.css
-    // If $XDG_CONFIG_HOME is not set, fallback to $HOME
     //
-    // needs to create default if does not exist
-    const styles_path = file_load.configFilePath(
-        context.alloc, 
-        context.environ_map,
-        "styles.css",
-    ) catch |err| {
+    // initStylesProvider
+    initStylesProvider() catch |err| {
         Logger.logAt(
-            .err,
+            .debug,
             .app,
             @src(),
-            "failed to load config home path: {}",
+            "failed to set up GTK styles: {}",
             .{err},
         );
         return;
     };
-    defer context.alloc.free(styles_path);
-
-    //open file to check if it exists, if not create
-    _ = std.Io.Dir.cwd().openFile(
-        context.io,
-        styles_path,
-        .{}
-    ) catch |err| switch (err) {
-        error.FileNotFound => blk: {
-            Logger.logAt(
-                .info,
-                .app,
-                @src(),
-                "styles not found; creating default: {s}",
-                .{styles_path},
-            );
-            const cwd = std.Io.Dir.cwd();
-
-            if
-        },
-        else => {
-            Logger.logAt(
-                .err,
-                .app,
-                @src(),
-                "failed to load styles: {]",
-                .{err},
-            );
-            return;
-        },
-    };
-    gtk.CssProvider.new().loadFromPath(styles_path.ptr);
 }
 
 fn activate(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
@@ -251,4 +210,65 @@ fn onKeyPressed(
 
     const handled = app.*.handleKeyEvent(event);
     return @intFromBool(handled);
+}
+
+/// INITS STYLES
+fn initStylesProvider(
+    // alloc: std.mem.Allocator,
+    // environ_map: *std.process.Environ.Map,
+    // io: std.Io,
+) !void {
+    // NO NEED TO CREATE DEFAULT... the file is embedded, so do not create file.
+    // const styles_path = try file_load.configFilePath(
+    //     alloc,
+    //     environ_map,
+    //     "styles.css",
+    // );
+    // defer alloc.free(styles_path);
+
+    // _ = std.Io.Dir.cwd().openFile(io, styles_path, .{}) catch |err| switch (err) {
+    //     error.FileNotFound => {
+    //         Logger.logAt(
+    //             .debug,
+    //             .app,
+    //             @src(),
+    //             "styles not found; creating default: {s}",
+    //             .{styles_path},
+    //         );
+    //         const cwd = std.Io.Dir.cwd();
+    //
+    //         if (std.Io.Dir.path.dirname(styles_path)) |parent| {
+    //             try cwd.createDirPath(io, parent);
+    //         }
+    //
+    //         const created = try cwd.createFile(io, styles_path, .{
+    //             .read = true,
+    //             .exclusive = true
+    //         });
+    //         errdefer created.close(io);
+    //
+    //         var buffer: [4096]u8 = undefined;
+    //         var writer = created.writerStreaming(io, &buffer);
+    //
+    //         try writer.interface.writeAll(inputpkg.gtk_styles);
+    //         try writer.interface.flush();
+    //     },
+    //     else => return err,
+    // };
+
+    const defaults_provider = gtk.CssProvider.new();
+    defer defaults_provider.unref();
+    
+    defaults_provider.loadFromString(inputpkg.gtk_styles);
+
+    const display = gdk.Display.getDefault() 
+        orelse return error.MissingGdkDisplay;
+
+    gtk.StyleContext.addProviderForDisplay(
+        display,
+        defaults_provider.as(gtk.StyleProvider),
+        gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+
+    //load user optionals
 }

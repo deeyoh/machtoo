@@ -35,7 +35,6 @@ pub fn init(
             .import_alias = "command_schema",
             .file_name = "command.schema.toml",
         },
-
     };
 
     for (embeddable_defaults) |entry| {

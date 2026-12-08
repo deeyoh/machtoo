@@ -72,6 +72,10 @@ pub fn build(b: *std.Build) void {
                 exe.root_module.addImport("gio", gobject_dep.module("gio2"));
                 exe.root_module.addImport("gdk", gobject_dep.module("gdk4"));
             }
+
+            exe.root_module.addAnonymousImport("gtk_styles", .{
+                .root_source_file = b.path("src/gtkui/styles.css")
+            });
         },
         .none => {
             //@NOTE: === STATIC LIBRARY ===
