@@ -33,6 +33,11 @@ pub fn build(b: *std.Build) void {
             .target = b.graph.host
         }),
     });
+    const toml_dep = b.dependency("toml", .{
+        .target = b.graph.host,
+        .optimize = .Debug
+    });
+    styles_gen_exe.root_module.addImport("toml", toml_dep.module("toml"));
 
     // separate cli command to generate styles (this is primarily used for development /
     // inspecting the contents of the generated styles). When building + running 
@@ -59,11 +64,17 @@ pub fn build(b: *std.Build) void {
                 .use_lld = true,
             });
 
+            //embeds CSS; for import names refer to `build/StylesGenArtifact.zig`
+            for (styles.outputs) |output| {
+                exe.root_module.addAnonymousImport(output.name, .{
+                    .root_source_file = output.path
+                });
+            }
+
             AddSharedCore.init(b, .{
                 .artifact = exe,
                 .target = config.target,
                 .optimize = config.optimize,
-                .styles_step = styles.step,
             });
 
             b.installArtifact(exe);
@@ -88,16 +99,12 @@ pub fn build(b: *std.Build) void {
                 exe.root_module.addImport("gio", gobject_dep.module("gio2"));
                 exe.root_module.addImport("gdk", gobject_dep.module("gdk4"));
             }
-
-            exe.root_module.addAnonymousImport("gtk_styles", .{
-                .root_source_file = b.path("src/gtkui/styles.css")
-            });
-
-
         },
         .none => {
             //@NOTE: === STATIC LIBRARY ===
             std.debug.print("config app runtime determined: {}\n", .{config.app_runtime});
+
+            //@TODO: Generate Swift files in zig-out/shared/CoreStyles.swift
 
             // initStatic contains the `AddSharedCore` step
             const arm = MachtooLib.initStatic(b, .{
@@ -106,7 +113,6 @@ pub fn build(b: *std.Build) void {
                     .os_tag = .macos,
                 }),
                 .optimize = config.optimize,
-                .styles_step = styles.step,
             });
 
             const intel = MachtooLib.initStatic(b, .{
@@ -115,7 +121,6 @@ pub fn build(b: *std.Build) void {
                     .os_tag = .macos,
                 }),
                 .optimize = config.optimize,
-                .styles_step = styles.step,
             });
 
             const universal = LipoStep.create(b, .{

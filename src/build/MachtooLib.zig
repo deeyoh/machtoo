@@ -7,7 +7,6 @@ lib: *std.Build.Step.Compile,
 pub const Options = struct {
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
-    styles_step: *std.Build.Step,
 };
 
 pub fn initStatic(
@@ -29,7 +28,6 @@ pub fn initStatic(
         .artifact = lib,
         .target = opts.target,
         .optimize = opts.optimize,
-        .styles_step = opts.styles_step
     });
 
     return .{ .lib = lib };

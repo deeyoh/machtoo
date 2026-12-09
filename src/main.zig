@@ -8,6 +8,7 @@ const gio = @import("gio");
 const gdk = @import("gdk");
 const GTKActionHandler = @import("gtkui/uipkg.zig").GTKActionHandler;
 const file_load = @import("inputpkg.zig").file_load;
+const core_styles_gtk = @embedFile("styles.css");
 
 //ui specific
 const uipkg = @import("gtkui/uipkg.zig");
@@ -225,7 +226,7 @@ fn initStylesProvider(
     const defaults_provider = gtk.CssProvider.new();
     defer defaults_provider.unref();
     
-    defaults_provider.loadFromString(inputpkg.gtk_styles);
+    defaults_provider.loadFromString(core_styles_gtk);
 
     const display = gdk.Display.getDefault() 
         orelse return error.MissingGdkDisplay;

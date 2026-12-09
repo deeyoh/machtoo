@@ -14,6 +14,3 @@ pub const keycodes = switch (builtin.os.tag) {
     .macos => @import("input/keycodes_macos.zig"),
     else => @compileError("Unsupported keycode platform"),
 };
-
-pub const gtk_styles = if (builtin.os.tag == .linux) 
-    @embedFile("gtk_styles") else "";

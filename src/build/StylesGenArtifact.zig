@@ -3,26 +3,23 @@ const StylesGenArtifact = @This();
 
 const std = @import("std");
 const Step = std.Build.Step;
-const Runtime = @import("../apprt/runtime.zig").Runtime;
+const StylesEnv = @import("../tools/StylesEnv.zig").StylesEnv;
+
+const Output = struct {
+    name: []const u8,
+    path: std.Build.LazyPath,
+};
 
 step: *Step,
+outputs: []const Output,
 
 pub const Options = struct {
     /// Style generator executable for CLI to invoke.
     exe: *std.Build.Step.Compile,
 };
 
-const StylesEnv = enum {
-    gtk,
-    swiftui,
-};
-
 pub fn create(b: *std.Build, opts: Options) *StylesGenArtifact {
     const self = b.allocator.create(StylesGenArtifact) catch @panic("OOM");
-
-    opts.exe.root_module.addImport("app_runtime", b.createModule(.{
-        .root_source_file = b.path("src/apprt/runtime.zig"),
-    }));
 
     const styles_env = b.option(
         StylesEnv,
@@ -38,14 +35,45 @@ pub fn create(b: *std.Build, opts: Options) *StylesGenArtifact {
         };
 
     const build_styles_cmd = b.addRunArtifact(opts.exe);
+    build_styles_cmd.addFileInput(b.path("styles/core.toml"));
 
-    switch (gen_type) {
-        .gtk => build_styles_cmd.addArg("gtk"),
-        .swiftui => build_styles_cmd.addArg("swiftui"),
-    }
+    const outputs: []const Output = switch (gen_type) {
+        .gtk => blk: {
+            const gtk_files = [_][]const u8 {
+                "styles.css"
+            };
+
+            const items = b.allocator.alloc(Output, gtk_files.len) catch @panic("OOM");
+
+            build_styles_cmd.addArg("gtk");
+            for (gtk_files, items) |name, *item| {
+                item.* = .{
+                    .name = name,
+                    .path = build_styles_cmd.addOutputFileArg2(name, .{}),
+                };
+            }
+
+            break :blk items;
+        },
+        .swiftui => blk: {
+            const swift_files = [_][]const u8 {
+            };
+
+            const items = b.allocator.alloc(Output, swift_files.len) catch @panic("OOM");
+
+            build_styles_cmd.addArg("swifitui");
+            // for (swift_files, items) |name, *item| {
+            //     // install file directly into macos/Generated
+            //
+            // }
+            break :blk items;
+        },
+    };
+
 
     self.* = .{
         .step = &build_styles_cmd.step,
+        .outputs = outputs
     };
 
     return self;

@@ -12,7 +12,6 @@ pub const Options = struct {
     artifact: *std.Build.Step.Compile,
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
-    styles_step: *std.Build.Step,
 };
 
 pub fn init(
