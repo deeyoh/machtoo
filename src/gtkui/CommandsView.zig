@@ -47,6 +47,15 @@ pub fn create(
     const scroll = gtk.ScrolledWindow.new();
     scroll.setChild(list.as(gtk.Widget));
 
+    //add row callbacks
+    _ = gtk.ListBox.signals.row_selected.connect(
+        list,
+        *Model,
+        onRowSelected,
+        model,
+        .{}
+    );
+
     // create markdown widget
     const markdown_widget = try CommandMarkdown.create();
 
@@ -69,4 +78,17 @@ pub fn widget(self: *const CommandsView) *gtk.Widget {
 /// Focuses the list widget.
 pub fn focusList(self: *const CommandsView) void {
     _ = self.list.as(gtk.Widget).grabFocus();
+}
+
+fn onRowSelected(
+    _: *gtk.ListBox,
+    maybe_row: ?*gtk.ListBoxRow,
+    model: *Model,
+) callconv(.c) void {
+    const row = maybe_row orelse return;
+
+    const index: usize = @intCast(row.getIndex());
+    const command = model.storage.commands.values()[index];
+
+    std.debug.print("HERE: {s}", .{command.metadata.name});
 }
