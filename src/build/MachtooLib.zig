@@ -11,23 +11,23 @@ pub const Options = struct {
 
 pub fn initStatic(
     b: *std.Build,
-    options: Options
+    opts: Options
 ) MachtooLib {
     const lib = b.addLibrary(.{
         .name = "machtoo",
         .linkage = .static,
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/api.zig"),
-            .target = options.target,
-            .optimize = options.optimize,
+            .target = opts.target,
+            .optimize = opts.optimize,
             .link_libc = true,
         })
     });
 
     AddSharedCore.init(b, .{
-        .module = lib.root_module,
-        .target = options.target,
-        .optimize = options.optimize,
+        .artifact = lib,
+        .target = opts.target,
+        .optimize = opts.optimize,
     });
 
     return .{ .lib = lib };

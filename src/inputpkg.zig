@@ -5,6 +5,7 @@ pub const command_schema = @embedFile("command_schema");
 pub const key = @import("input/key.zig");
 pub const KeyEvent = @import("input/KeyEvent.zig");
 pub const Binding = @import("input/Binding.zig");
+pub const file_load = @import("input/file_load.zig");
 
 const builtin = @import("builtin");
 

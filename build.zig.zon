@@ -40,6 +40,10 @@
             .path = "vendor/zig-gobject",
             .lazy = true,
         },
+        .cmark = .{
+            .url = "git+https://github.com/commonmark/cmark.git#67e04302ad37a169f76fc2460ad54ccf6577f85f",
+            .hash = "N-V-__8AANlLEwCSn4q139X-KZLMi1tspXRNk64h-UQCKmkk",
+        },
     },
     .paths = .{
         "build.zig",

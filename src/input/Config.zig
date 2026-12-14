@@ -14,7 +14,7 @@ pub fn load(
     alloc: std.mem.Allocator,
     environ_map: *std.process.Environ.Map,
 ) !void {
-    const config_path = try configPath(alloc, environ_map);
+    const config_path = try file_load.configFilePath(alloc, environ_map, "config.machtoo");
     Logger.logAt(
         .info,
         .config,
@@ -94,17 +94,6 @@ pub fn load(
 pub fn deinit(self: *Config, alloc: std.mem.Allocator) void {
     self.bindings.deinit(alloc);
 }
-
-fn configPath(
-    alloc: std.mem.Allocator,
-    environ_map: *std.process.Environ.Map
-) ![]const u8 {
-    const config_parent_dir = try file_load.defaultConfigHome(alloc, environ_map);
-    defer alloc.free(config_parent_dir);
-
-    return std.Io.Dir.path.join(alloc, &.{ config_parent_dir, "config.machtoo" });
-}
-
 
 const Entry = struct {
     value: Value,

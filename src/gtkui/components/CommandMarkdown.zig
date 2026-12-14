@@ -7,6 +7,7 @@ pub fn create(
 
     const holder: [*:0]const u8 = "Hello, World!";
     const tmp = gtk.Label.new(holder);
+    tmp.as(gtk.Widget).addCssClass("h1");
 
     box.append(tmp.as(gtk.Widget));
     return parent;

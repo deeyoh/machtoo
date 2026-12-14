@@ -1,3 +1,5 @@
+const CommandsView = @This();
+
 const gtk = @import("gtk");
 const inputpkg = @import("../inputpkg.zig");
 const std = @import("std");
@@ -12,15 +14,18 @@ pub const Model = struct {
     }
 };
 
+root: *gtk.Paned,
+list: *gtk.ListBox,
+
 /// Creates the main, default view of the application.
 /// Displays both the commands list component and the
 /// markdown details of the current focused row in the list.
 ///
-/// The returned widget consists of 2 GTK panes.
+/// Returns a `CommandsView` 
 pub fn create(
     backing_alloc: std.mem.Allocator,
     model: *Model,
-) !*gtk.Widget {
+) !CommandsView {
 
     const panes = gtk.Paned.new(.horizontal);
     panes.as(gtk.Widget).setVexpand(1);
@@ -42,11 +47,48 @@ pub fn create(
     const scroll = gtk.ScrolledWindow.new();
     scroll.setChild(list.as(gtk.Widget));
 
+    //add row callbacks
+    _ = gtk.ListBox.signals.row_selected.connect(
+        list,
+        *Model,
+        onRowSelected,
+        model,
+        .{}
+    );
+
     // create markdown widget
     const markdown_widget = try CommandMarkdown.create();
 
     panes.setStartChild(scroll.as(gtk.Widget));
     panes.setEndChild(markdown_widget);
 
-    return panes.as(gtk.Widget);
+    return .{
+        .root = panes,
+        .list = list,
+    };
+}
+
+
+/// Allows accessing the commands view as a GTK widget through its
+/// root panes
+pub fn widget(self: *const CommandsView) *gtk.Widget {
+    return self.root.as(gtk.Widget);
+}
+
+/// Focuses the list widget.
+pub fn focusList(self: *const CommandsView) void {
+    _ = self.list.as(gtk.Widget).grabFocus();
+}
+
+fn onRowSelected(
+    _: *gtk.ListBox,
+    maybe_row: ?*gtk.ListBoxRow,
+    model: *Model,
+) callconv(.c) void {
+    const row = maybe_row orelse return;
+
+    const index: usize = @intCast(row.getIndex());
+    const command = model.storage.commands.values()[index];
+
+    std.debug.print("HERE: {s}", .{command.metadata.name});
 }

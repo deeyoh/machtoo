@@ -6,7 +6,7 @@ value: Value,
 
 pub const Value = union(enum) {
     hide_panel: void,
-    show_panel: void,
+    focus_list: void,
     show_create_command_form: void
 };
 
@@ -35,7 +35,7 @@ pub fn parse(action_text: []const u8) !Action {
     ) orelse return error.UnknownAction;
 
     switch (tag) {
-        .hide_panel, .show_panel, .show_create_command_form => {
+        .hide_panel, .focus_list, .show_create_command_form => {
             if (payload != null) {
                 return error.UnexpectedActionPayload;
             }
@@ -43,7 +43,7 @@ pub fn parse(action_text: []const u8) !Action {
             return .{
                 .value = switch (tag) {
                     .hide_panel => .hide_panel,
-                    .show_panel => .show_panel,
+                    .focus_list => .focus_list,
                     .show_create_command_form => .show_create_command_form
                 },
             };
@@ -54,13 +54,13 @@ pub fn parse(action_text: []const u8) !Action {
 pub const Handler = struct {
     ptr: *const anyopaque,
     hideMainWindowFn: *const fn (ptr: *const anyopaque) callconv(.c) void,
-    showMainWindowFn: *const fn (ptr: *const anyopaque) callconv(.c) void,
+    focusListFn: *const fn (ptr: *const anyopaque) callconv(.c) void,
 
-    pub fn hideMainWindow(self: Handler)  void {
+    pub fn hideMainWindow(self: Handler) void {
         return self.hideMainWindowFn(self.ptr);
     }
 
-    pub fn showMainWndow(self: Handler) void {
-        return self.showMainWindowFn(self.ptr);
+    pub fn focusList(self: Handler) void {
+        return self.focusListFn(self.ptr);
     }
 };

@@ -5,14 +5,9 @@ const MachtooLib = buildpkg.MachtooLib;
 const AddSharedCore = buildpkg.AddSharedCore;
 const LipoStep = buildpkg.LipoStep;
 const XCFrameworkStep = buildpkg.XCFrameworkStep;
+const StylesGenArtifact = buildpkg.StylesGenArtifact;
 
 pub fn build(b: *std.Build) void {
-    // const run_step = b.step("run", "Run the app");
-    // const run_cmd = b.addRunArtifact(exe);
-    // run_step.dependOn(&run_cmd.step);
-    // run_cmd.step.dependOn(b.getInstallStep());
-    // run_cmd.addPassthruArgs();
-
     // const mod_tests = b.addTest(.{
     //     .root_module = mod,
     // });
@@ -28,8 +23,33 @@ pub fn build(b: *std.Build) void {
     // test_step.dependOn(&run_exe_tests.step);
 
     const config = buildpkg.Config.init(b);
+    const runtime = config.app_runtime;
 
-    switch (config.app_runtime) {
+    // add the run artifact to generate core styles
+    const styles_gen_exe = b.addExecutable(.{
+        .name = "machtoo_styles_generator",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/tools/CoreStylesGenerator.zig"),
+            .target = b.graph.host
+        }),
+    });
+    const toml_dep = b.dependency("toml", .{
+        .target = b.graph.host,
+        .optimize = .Debug
+    });
+    styles_gen_exe.root_module.addImport("toml", toml_dep.module("toml"));
+
+    // separate cli command to generate styles (this is primarily used for development /
+    // inspecting the contents of the generated styles). When building + running 
+    // the application, it is configured in the switch block to automatically generate
+    const styles = StylesGenArtifact.create(b, .{
+        .exe = styles_gen_exe,
+    });
+    
+    const styles_run_step = b.step("styles", "Generation application's core styles");
+    styles_run_step.dependOn(styles.step);
+
+    switch (runtime) {
         .gtk => {
             std.debug.print("config app runtime determined: {}\n", .{config.app_runtime});
             const exe = b.addExecutable(.{
@@ -44,8 +64,15 @@ pub fn build(b: *std.Build) void {
                 .use_lld = true,
             });
 
+            //embeds CSS; for import names refer to `build/StylesGenArtifact.zig`
+            for (styles.outputs) |output| {
+                exe.root_module.addAnonymousImport(output.name, .{
+                    .root_source_file = output.path
+                });
+            }
+
             AddSharedCore.init(b, .{
-                .module = exe.root_module,
+                .artifact = exe,
                 .target = config.target,
                 .optimize = config.optimize,
             });
@@ -76,6 +103,33 @@ pub fn build(b: *std.Build) void {
         .none => {
             //@NOTE: === STATIC LIBRARY ===
             std.debug.print("config app runtime determined: {}\n", .{config.app_runtime});
+
+            // installs generated styles into zig-out/shared
+            // for (styles.outputs) |output| {
+            //     const install_style = b.addInstallFile(
+            //         output.path,
+            //         b.fmt("shared/{s}", .{output.name}),
+            //     );
+            //
+            //     styles_run_step.dependOn(&install_style.step);
+            //     b.getInstallStep().dependOn(&install_style.step);
+            // }
+
+            // generate the styles into Swift file tree so Xcode picks up and compiles
+            const generated_sources = b.addUpdateSourceFiles();
+
+            for (styles.outputs) |output| {
+                generated_sources.addCopyFileToSource(
+                    output.path,
+                    b.fmt(
+                        "macos/machtoo/machtoo/Generated/{s}",
+                        .{output.name},
+                    ),
+                );
+            }
+
+            styles_run_step.dependOn(&generated_sources.step);
+            b.getInstallStep().dependOn(&generated_sources.step);
 
             // initStatic contains the `AddSharedCore` step
             const arm = MachtooLib.initStatic(b, .{

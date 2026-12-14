@@ -7,6 +7,8 @@ const gtk = @import("gtk");
 const gio = @import("gio");
 const gdk = @import("gdk");
 const GTKActionHandler = @import("gtkui/uipkg.zig").GTKActionHandler;
+const file_load = @import("inputpkg.zig").file_load;
+const core_styles_gtk = @embedFile("styles.css");
 
 //ui specific
 const uipkg = @import("gtkui/uipkg.zig");
@@ -66,14 +68,12 @@ pub fn main(init: std.process.Init) !void {
 /// Initializes the core app logic only on a primary instance. On non-primary
 /// instances, this callback does not run.
 fn startup(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
-    const app_ptr = App.create(context.alloc, context.io, context.environ_map) catch |err| {
-        Logger.logAt(
-            .err,
-            .app,
-            @src(),
-            "failed to create app: {}",
-            .{ err },
-        );
+    const app_ptr = App.create(
+        context.alloc,
+        context.io,
+        context.environ_map
+    ) catch |err| {
+        Logger.logAt(.err, .app, @src(), "failed to create app: {}", .{ err });
         app.as(gio.Application).quit();
         return;
     };
@@ -81,6 +81,23 @@ fn startup(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
     context.app = app_ptr;
     context.commands_vm = .{
         .storage = &app_ptr.state.commands,
+    };
+
+    //
+    // initStylesProvider
+    initStylesProvider(
+        context.alloc,
+        context.environ_map,
+        context.io,
+    ) catch |err| {
+        Logger.logAt(
+            .debug,
+            .app,
+            @src(),
+            "failed to set up GTK styles: {}",
+            .{err},
+        );
+        return;
     };
 }
 
@@ -124,7 +141,7 @@ fn activate(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
 
     const commands_vm_ptr = if (context.commands_vm) |*vm| vm else return;
 
-    const commands_view_widget = uipkg.CommandsView.create(
+    const commands_view = uipkg.CommandsView.create(
         app_ctx.allocator,
         commands_vm_ptr,
     ) catch |err| {
@@ -138,13 +155,17 @@ fn activate(app: *gtk.Application, context: *MachtooGTKCtx) callconv(.c) void {
         return;
     };
 
+
     const main_view_content = gtk.Box.new(.vertical, 8);
     const search_bar = gtk.SearchEntry.new();
 
     main_view_content.append(search_bar.as(gtk.Widget));
-    main_view_content.append(commands_view_widget);
+    main_view_content.append(commands_view.widget());
 
-    context.action_handler = GTKActionHandler.init(window);
+    context.action_handler = GTKActionHandler.init(
+        window,
+        commands_view,
+    );
     context.action_handler.register(app_ctx);
 
     window.setChild(main_view_content.as(gtk.Widget));
@@ -194,4 +215,53 @@ fn onKeyPressed(
 
     const handled = app.*.handleKeyEvent(event);
     return @intFromBool(handled);
+}
+
+/// INITS STYLES
+fn initStylesProvider(
+    backing_alloc: std.mem.Allocator,
+    environ_map: *std.process.Environ.Map,
+    io: std.Io,
+) !void {
+    const defaults_provider = gtk.CssProvider.new();
+    defer defaults_provider.unref();
+    
+    defaults_provider.loadFromString(core_styles_gtk);
+
+    const display = gdk.Display.getDefault() 
+        orelse return error.MissingGdkDisplay;
+
+    gtk.StyleContext.addProviderForDisplay(
+        display,
+        defaults_provider.as(gtk.StyleProvider),
+        gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+
+    var arena = std.heap.ArenaAllocator.init(backing_alloc);
+    defer arena.deinit();
+
+    const styles_path = try file_load.configFilePath(
+        arena.allocator(),
+        environ_map,
+        "styles.css",
+    );
+
+    std.Io.Dir.cwd().access(io, styles_path, .{}) catch |err| switch (err) {
+        error.FileNotFound => return,
+        else => return err,
+    };
+
+    const style_overrides = gio.File.newForPath(styles_path);
+    defer style_overrides.unref();
+
+    const user_provider = gtk.CssProvider.new();
+    defer user_provider.unref();
+
+    user_provider.loadFromFile(style_overrides);
+
+    gtk.StyleContext.addProviderForDisplay(
+        display,
+        user_provider.as(gtk.StyleProvider),
+        gtk.STYLE_PROVIDER_PRIORITY_USER,
+    );
 }

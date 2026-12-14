@@ -99,6 +99,7 @@ private struct CommandRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(command.name)
                 .font(.headline)
+                .foregroundStyle(CoreStyles.Colors.primaryFg)
             Text(command.description)
                 .foregroundStyle(.secondary)
         }

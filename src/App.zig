@@ -34,6 +34,7 @@ pub fn create(
     errdefer Logger.deinit();
 
     var config: Config = .{};
+    errdefer config.deinit(alloc);
     try config.load(io, alloc, environ_map);
 
     app_ptr.* = .{
@@ -93,7 +94,7 @@ pub fn handleKeyEvent(self: *App, event: KeyEvent) bool {
 
             switch (action.value) {
                 .hide_panel => action_handler.hideMainWindow(),
-                .show_panel => action_handler.showMainWndow(),
+                .focus_list => action_handler.focusList(),
                 .show_create_command_form => {}
             }
             return true;
