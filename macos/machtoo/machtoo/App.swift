@@ -89,6 +89,8 @@ final class MachtooAppDelegate: NSObject, NSApplicationDelegate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
+        panel.isMovable = true
+        panel.isMovableByWindowBackground = true
         
 //        panel.titleVisibility = .hidden
 //        panel.titlebarAppearsTransparent = true
