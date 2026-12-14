@@ -8,10 +8,6 @@ const CommandMarkdown = @import("components/CommandMarkdown.zig");
 
 pub const Model = struct {
     storage: *inputpkg.commands.Storage,
-
-    fn count(self: *const Model) usize {
-        return self.storage.commands.count();
-    }
 };
 
 root: *gtk.Paned,
@@ -34,11 +30,10 @@ pub fn create(
     var arena = std.heap.ArenaAllocator.init(backing_alloc);
     defer arena.deinit();
 
-    for (0..model.count()) |idx| {
+    for (model.storage.getCommands()) |command| {
         // create row to append to list
-        const command = model.*.storage.commands.values()[idx].metadata;
-        const name = try arena.allocator().dupeSentinel(u8, command.name, 0);
-        const description = try arena.allocator().dupeSentinel(u8, command.description, 0);
+        const name = try arena.allocator().dupeSentinel(u8, command.metadata.name, 0);
+        const description = try arena.allocator().dupeSentinel(u8, command.metadata.description, 0);
 
         const row_widget = try CommandRow.create(name.ptr, description.ptr);
         list.append(row_widget);
@@ -88,7 +83,7 @@ fn onRowSelected(
     const row = maybe_row orelse return;
 
     const index: usize = @intCast(row.getIndex());
-    const command = model.storage.commands.values()[index];
+    const command = model.storage.getCommands()[index];
 
     std.debug.print("HERE: {s}", .{command.metadata.name});
 }
