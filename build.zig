@@ -104,7 +104,32 @@ pub fn build(b: *std.Build) void {
             //@NOTE: === STATIC LIBRARY ===
             std.debug.print("config app runtime determined: {}\n", .{config.app_runtime});
 
-            //@TODO: Generate Swift files in zig-out/shared/CoreStyles.swift
+            // installs generated styles into zig-out/shared
+            // for (styles.outputs) |output| {
+            //     const install_style = b.addInstallFile(
+            //         output.path,
+            //         b.fmt("shared/{s}", .{output.name}),
+            //     );
+            //
+            //     styles_run_step.dependOn(&install_style.step);
+            //     b.getInstallStep().dependOn(&install_style.step);
+            // }
+
+            // generate the styles into Swift file tree so Xcode picks up and compiles
+            const generated_sources = b.addUpdateSourceFiles();
+
+            for (styles.outputs) |output| {
+                generated_sources.addCopyFileToSource(
+                    output.path,
+                    b.fmt(
+                        "macos/machtoo/machtoo/Generated/{s}",
+                        .{output.name},
+                    ),
+                );
+            }
+
+            styles_run_step.dependOn(&generated_sources.step);
+            b.getInstallStep().dependOn(&generated_sources.step);
 
             // initStatic contains the `AddSharedCore` step
             const arm = MachtooLib.initStatic(b, .{

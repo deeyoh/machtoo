@@ -28,6 +28,24 @@ const Styles = struct {
     };
 };
 
+/// Parses a #RRGGBB color into red, green, and blue channels (0–255).
+fn parseHexRgb(hex: []const u8) error{InvalidHexColor}![3]u8 {
+    if (hex.len != 7 or hex[0] != '#') {
+        return error.InvalidHexColor;
+    }
+
+    var rgb: [3]u8 = undefined;
+    for (&rgb, 0..) |*channel, index| {
+        const start = 1 + index * 2;
+        const high = std.fmt.charToDigit(hex[start], 16) catch
+            return error.InvalidHexColor;
+        const low = std.fmt.charToDigit(hex[start + 1], 16) catch
+            return error.InvalidHexColor;
+        channel.* = high * 16 + low;
+    }
+    return rgb;
+}
+
 pub fn main(init: std.process.Init) !void {
     var iter = init.minimal.args.iterate();
     defer iter.deinit();
@@ -73,6 +91,36 @@ pub fn main(init: std.process.Init) !void {
             });
             try writer.interface.flush();
         },
-        .swiftui => return error.SwiftUiStyleGenerationNotImplemented,
+        .swiftui => {
+            const rgb = try parseHexRgb(styles.colors.primaryFg);
+
+            const file = try std.Io.Dir.cwd().createFile(init.io, output_path, .{
+                .truncate = true,
+            });
+            defer file.close(init.io);
+
+            var buffer: [4096]u8 = undefined;
+            var writer = file.writerStreaming(init.io, &buffer);
+
+            try writer.interface.print( 
+                \\// Generated from styles/core.toml. Do not edit manually.
+                \\
+                \\import SwiftUI
+                \\
+                \\enum CoreStyles {{
+                \\    enum Colors {{
+                \\        static let primaryFg = Color(
+                \\            .sRGB,
+                \\            red: {d}.0 / 255.0,
+                \\            green: {d}.0 / 255.0,
+                \\            blue: {d}.0 / 255.0,
+                \\            opacity: 1.0
+                \\        )
+                \\    }}
+                \\}}
+                \\
+            , .{ rgb[0], rgb[1], rgb[2] });
+            try writer.interface.flush();
+        },
     }
 }

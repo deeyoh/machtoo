@@ -57,15 +57,19 @@ pub fn create(b: *std.Build, opts: Options) *StylesGenArtifact {
         },
         .swiftui => blk: {
             const swift_files = [_][]const u8 {
+                "CoreStyles.swift"
             };
 
             const items = b.allocator.alloc(Output, swift_files.len) catch @panic("OOM");
 
-            build_styles_cmd.addArg("swifitui");
-            // for (swift_files, items) |name, *item| {
-            //     // install file directly into macos/Generated
-            //
-            // }
+            build_styles_cmd.addArg("swiftui");
+            for (swift_files, items) |name, *item| {
+                item.* = .{
+                    .name = name,
+                    .path = build_styles_cmd.addOutputFileArg2(name, .{}),
+                };
+            }
+
             break :blk items;
         },
     };
