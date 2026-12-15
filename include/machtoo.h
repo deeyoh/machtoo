@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "machtoo/app.h"
+#include "machtoo/actions.h"
 #include "machtoo/keys.h"
 
 int32_t machtoo_add(int32_t a, int32_t b);

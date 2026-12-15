@@ -17,6 +17,12 @@ pub const ApiKeyEvent = extern struct {
     mods: u32,
 };
 
+pub const ApiActionCallbacks = extern struct {
+    handler_ptr: *const anyopaque,
+    hide_main_window: *const fn (ptr: *const anyopaque) callconv(.c) void,
+    focus_list: *const fn (ptr: *const anyopaque) callconv(.c) void,
+};
+
 /// Public handle type that matches the MachtooApp struct
 /// in the header file. The internal fields are intentionally
 /// unavailable.
