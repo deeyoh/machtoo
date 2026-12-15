@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to verify without publishing (format: X.Y.Z)"
+        description: "Version to verify without publishing (e.g. 0.1.0 or 0.1.0-alpha)"
         required: true
         type: string
 
@@ -56,8 +56,8 @@ jobs:
             version="$INPUT_VERSION"
           fi
 
-          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::Expected a stable version such as 0.1.0"
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$ ]]; then
+            echo "::error::Expected a version such as 0.1.0 or 0.1.0-alpha"
             exit 1
           fi
 
@@ -120,7 +120,11 @@ jobs:
             "dist/machtoo-v$VERSION.zip.sha256" \
             --clobber
 
-          gh release edit "$tag" --draft=false --latest
+          if [[ "$VERSION" == *-* ]]; then
+            gh release edit "$tag" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$tag" --draft=false --prerelease=false --latest
+          fi
 
   homebrew:
     needs: release

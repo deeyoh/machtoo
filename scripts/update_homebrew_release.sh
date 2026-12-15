@@ -6,10 +6,19 @@ set -euo pipefail
 version="${1:?Usage: update_homebrew_release.sh VERSION CHECKSUM_FILE}"
 checksum_file="${2:?Missing checksum file}"
 
-if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-  echo "Invalid stable version: $version" >&2
+if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$ ]]; then
+  echo "Invalid release version: $version" >&2
   exit 1
 fi
+
+# Keep all prereleases in the alpha channel, separate from stable releases.
+cask="machtoo"
+conflicting_cask="machtoo-alpha"
+if [[ "$version" == *-* ]]; then
+  cask="machtoo-alpha"
+  conflicting_cask="machtoo"
+fi
+cask_file="Casks/$cask.rb"
 
 test -f "$checksum_file"
 if [[ "$(wc -l < "$checksum_file" | tr -d '[:space:]')" != 1 ]]; then
@@ -39,8 +48,8 @@ base="$(gh repo view "$tap" --json defaultBranchRef --jq '.defaultBranchRef.name
 git switch -c "$branch" "origin/$base"
 
 mkdir -p Casks
-cat > Casks/machtoo.rb <<EOF
-cask "machtoo" do
+cat > "$cask_file" <<EOF
+cask "$cask" do
   version "$version"
   sha256 "$sha"
 
@@ -49,6 +58,7 @@ cask "machtoo" do
   desc "Native macOS application"
   homepage "https://github.com/deeyoh/machtoo"
 
+  conflicts_with cask: "$conflicting_cask"
   depends_on macos: ">= :tahoe"
 
   app "machtoo.app"
@@ -64,14 +74,14 @@ EOF
 
 git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-git add Casks/machtoo.rb
+git add "$cask_file"
 
 if git diff --cached --quiet; then
-  echo "The default branch already contains machtoo $version"
+  echo "The default branch already contains $cask $version"
   exit 0
 fi
 
-git commit -m "machtoo $version"
+git commit -m "$cask $version"
 
 # Retry only automation-owned branches, protecting concurrent remote changes.
 # A failed remote lookup must fail rather than be treated as a missing branch.
@@ -102,6 +112,6 @@ else
     --repo "$tap" \
     --head "$branch" \
     --base "$base" \
-    --title "machtoo $version" \
-    --body "Updates machtoo to $version using the verified GitHub Release archive. The application is ad-hoc signed and not notarized."
+    --title "$cask $version" \
+    --body "Updates $cask to $version using the verified GitHub Release archive. The application is ad-hoc signed and not notarized."
 fi

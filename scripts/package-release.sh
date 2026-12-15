@@ -5,8 +5,8 @@ set -euo pipefail
 : "${RUNNER_TEMP:?RUNNER_TEMP must be set}"
 : "${GITHUB_RUN_NUMBER:?GITHUB_RUN_NUMBER must be set}"
 
-if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-  echo "Invalid stable version: $VERSION" >&2
+if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$ ]]; then
+  echo "Invalid release version: $VERSION" >&2
   exit 1
 fi
 
@@ -17,6 +17,8 @@ project="$root/macos/machtoo/machtoo.xcodeproj"
 derived="$(mktemp -d "$RUNNER_TEMP/machtoo-derived.XXXXXX")"
 trap 'rm -rf "$derived"' EXIT
 archive="machtoo-v$VERSION.zip"
+# CFBundleShortVersionString requires a numeric version, even for prereleases.
+bundle_version="${VERSION%%-*}"
 
 # Run zig build -Dapprt=none -Doptimize=ReleaseFast before this script.
 test -d "$root/macos/MachtooKit.xcframework"
@@ -34,7 +36,7 @@ xcodebuild \
   ONLY_ACTIVE_ARCH=NO \
   SUPPORTED_PLATFORMS=macosx \
   SDKROOT=macosx \
-  MARKETING_VERSION="$VERSION" \
+  MARKETING_VERSION="$bundle_version" \
   CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
   CODE_SIGN_STYLE=Manual \
   CODE_SIGN_IDENTITY=- \
@@ -51,8 +53,8 @@ actual_version="$(
     -c 'Print :CFBundleShortVersionString' \
     "$app/Contents/Info.plist"
 )"
-if [[ "$actual_version" != "$VERSION" ]]; then
-  echo "Expected version $VERSION, got $actual_version" >&2
+if [[ "$actual_version" != "$bundle_version" ]]; then
+  echo "Expected bundle version $bundle_version, got $actual_version" >&2
   exit 1
 fi
 
