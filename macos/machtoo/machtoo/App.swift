@@ -20,12 +20,18 @@ struct MachtooApp: App {
     }
 }
 
+@MainActor
 final class MachtooAppDelegate: NSObject, NSApplicationDelegate {
+    private enum StartupError: Error {
+        case actionHandlerRegistrationFailed
+    }
+
     private var apiCore: MachtooApiCore?
     private var panel: NSPanel?
     
     private var commandsManager: CommandsManager?
     private var keyEventListener: KeyEventListener?
+    private var actionHandler: SwiftActionHandler?
     
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
@@ -41,6 +47,13 @@ final class MachtooAppDelegate: NSObject, NSApplicationDelegate {
             )
             
             self.panel = panel
+
+            let actionHandler = SwiftActionHandler(panel: panel)
+            guard actionHandler.register(appHandle: core.handle) else {
+                throw StartupError.actionHandlerRegistrationFailed
+            }
+            self.actionHandler = actionHandler
+
             panel.makeKeyAndOrderFront(nil)
             
             self.keyEventListener = KeyEventListener(appHandle: core.handle)
@@ -52,7 +65,7 @@ final class MachtooAppDelegate: NSObject, NSApplicationDelegate {
             let alert = NSAlert()
             alert.messageText = "Unable to start Machtoo"
             alert.informativeText =
-                "The application's Zig core app could not be created."
+                "The application's core could not be initialized.\n\(error)"
             alert.alertStyle = .critical
             alert.runModal()
             
@@ -64,7 +77,13 @@ final class MachtooAppDelegate: NSObject, NSApplicationDelegate {
         self.keyEventListener?.removeKeyMonitor()
         
         self.keyEventListener = nil
+
+        if let core = self.apiCore {
+            self.actionHandler?.unregister(appHandle: core.handle)
+        }
+        self.actionHandler = nil
         self.commandsManager = nil
+        self.panel = nil
         self.apiCore = nil
     }
     
@@ -89,6 +108,8 @@ final class MachtooAppDelegate: NSObject, NSApplicationDelegate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
+        panel.isMovable = true
+        panel.isMovableByWindowBackground = true
         
 //        panel.titleVisibility = .hidden
 //        panel.titlebarAppearsTransparent = true
