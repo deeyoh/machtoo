@@ -1,4 +1,3 @@
-machtoo.xcodeproj/
 build/
 /*.xcframework
 buildServer.json
