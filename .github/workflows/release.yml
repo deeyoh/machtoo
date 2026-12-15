@@ -1,0 +1,169 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to verify without publishing (format: X.Y.Z)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: release
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate version and source
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          git merge-base --is-ancestor HEAD origin/main
+
+          if [[ "$EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF" == refs/tags/v* ]]
+            version="${GITHUB_REF#refs/tags/v}"
+          else
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            version="$INPUT_VERSION"
+          fi
+
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected a stable version such as 0.1.0"
+            exit 1
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@c5a866b6ab867e88becbed4467b93592bce69f8a # v21
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        with:
+          use-flakehub: false
+
+      - name: Show toolchain
+        run: |
+          nix develop .#ci --command zig version
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Build macOS universal Zig core
+        run: nix develop .#ci --command zig build -Dapprt=none -Doptimize=ReleaseFast
+
+      - name: Build and package app
+        run: bash scripts/package-release.sh
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: machtoo-${{ steps.version.outputs.version }}
+          path: |
+            dist/machtoo-v${{ steps.version.outputs.version }}.zip
+            dist/machtoo-v${{ steps.version.outputs.version }}.zip.sha256
+          if-no-files-found: error
+
+      - name: Publish release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            # Retrying drafts is safe; published archives must never change.
+            if [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" != true ]]; then
+              echo "::error::Release $tag is already published. Rerun only failed jobs."
+              exit 1
+            fi
+          else
+            gh release create "$tag" \
+              --verify-tag \
+              --draft \
+              --generate-notes \
+              --title "machtoo $tag"
+          fi
+
+          gh release upload "$tag" \
+            "dist/machtoo-v$VERSION.zip" \
+            "dist/machtoo-v$VERSION.zip.sha256" \
+            --clobber
+
+          gh release edit "$tag" --draft=false --latest
+
+  homebrew:
+    needs: release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download and verify published archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/machtoo-release"
+          mkdir -p "$directory"
+
+          gh release download "v$VERSION" \
+            --pattern "machtoo-v$VERSION.zip" \
+            --pattern "machtoo-v$VERSION.zip.sha256" \
+            --dir "$directory"
+
+          cd "$directory"
+          checksum_file="machtoo-v$VERSION.zip.sha256"
+          [[ "$(wc -l < "$checksum_file" | tr -d '[:space:]')" == 1 ]]
+          read -r checksum filename < "$checksum_file"
+          [[ "$checksum" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$filename" == "machtoo-v$VERSION.zip" ]]
+          sha256sum --check "$checksum_file"
+
+      - name: Open Homebrew update PR
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          bash scripts/update_homebrew_release.sh \
+            "$VERSION" \
+            "$RUNNER_TEMP/machtoo-release/machtoo-v$VERSION.zip.sha256"

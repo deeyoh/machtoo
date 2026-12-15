@@ -168,6 +168,13 @@
 
         shellHook = gtkSetup.setup + gtkSetup.runSetup;
       };
+
+      ci = pkgs.mkShell {
+        inherit (gtkSetup) nativeBuildInputs buildInputs;
+        packages = with pkgs; [
+          zigpkgs."0.17.0"
+        ];
+      };
     });
 
     homeManagerModules.default =
