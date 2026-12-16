@@ -58,7 +58,7 @@ if [[ "$actual_version" != "$bundle_version" ]]; then
   exit 1
 fi
 
-lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/machtoo"
+lipo "$app/Contents/MacOS/machtoo" -verify_arch arm64 x86_64
 
 # Verify code integrity, not Gatekeeper trust: this app is not notarized.
 codesign --verify --deep --strict --verbose=2 "$app"
